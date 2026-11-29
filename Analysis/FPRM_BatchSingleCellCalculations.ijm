@@ -231,9 +231,12 @@ File.saveString("Cell_Index\tCell_Area\tCell_Centroid_X\tCell_Centroid_Y\tCell_I
 // Measure Full Cell average P, average S, P/S ratio, error of P/S, and P+S Integrated Intensity
 run("Set Measurements...", "area mean centroid integrated limit redirect=None decimal=3");
 
-newImage("SP_raw_values", "32-bit grayscale-mode", nx, ny, 1, 1, nz);
-newImage("RelativeFreeNADH_raw_values", "32-bit grayscale-mode", nx, ny, 1, 1, nz);
-newImage("RelativeFreeNADH_colormapped", "8-bit grayscale-mode", nx, ny, 1, 1, nz);
+newImage("SP_raw_values", "32-bit black", nx, ny, 1);
+setVoxelSize(pixelWidth, pixelHeight, 1, spatialUnit);
+newImage("RelativeFreeNADH_raw_values", "32-bit black", nx, ny, 1);
+setVoxelSize(pixelWidth, pixelHeight, 1, spatialUnit);
+newImage("RelativeFreeNADH_colormapped", "8-bit black", nx, ny, 1);
+setVoxelSize(pixelWidth, pixelHeight, 1, spatialUnit);
 
 // iterating over multiple cells per FOV
 for(roi = 0; roi < n_roi; roi++) {
@@ -366,121 +369,16 @@ for(roi = 0; roi < n_roi; roi++) {
         excluded = addExclusion(excluded, roi, "undefined CMRatio");
         continue;
     }
-	// ROI - SPcyto - Cytoplasm intensity
-	
-	
-	
-	// raw S/P value image
-	selectWindow("Cell Mask");
-	run("Duplicate...", "title=MaskCopy ignore");
-	setBackgroundColor(0,0,0);
-	roiManager("Select", roi);
-	run("Clear Outside");
-	
-	imageCalculator("Multiply create 32-bit", "Cyto Mask", "MaskCopy");  // this gives wrong size image from mask generation macro sometimes
-	rename("CytoROI");
-	run("Multiply...", "value=SP_cyto");
-	
-	run("Concatenate...", "  title=SP_raw_values image1=SP_raw_values image2=CytoROI");
-	selectWindow("SP_raw_values");
-	wait(10);
-	run("Z Project...", "projection=[Sum Slices]");
-	selectWindow("SP_raw_values");
-	close();
-	selectWindow("SUM_SP_raw_values");
-	rename("SP_raw_values");
-	
-	// raw RelativeFreeNADH value image
-	imageCalculator("Multiply create 32-bit", "Cyto Mask", "MaskCopy");  // this gives wrong size image from mask generation macro sometimes
-	rename("CytoROI");
-	run("Multiply...", "value=RelativeFreeNADH_cyto");
-	
-	run("Concatenate...", "  title=RelativeFreeNADH_raw_values image1=RelativeFreeNADH_raw_values image2=CytoROI");
-	selectWindow("RelativeFreeNADH_raw_values");
-	wait(10);
-	run("Z Project...", "projection=[Sum Slices]");
-	selectWindow("RelativeFreeNADH_raw_values");
-	close();
-	selectWindow("SUM_RelativeFreeNADH_raw_values");
-	rename("RelativeFreeNADH_raw_values");
-	
-	// color-mapped RelativeFreeNADH image
-	imageCalculator("Multiply create", "Cyto Mask", "MaskCopy");
-	rename("CytoROI");
-	run("Multiply...", "value=RelativeFreeNADH_cyto_color");
-	run("8-bit");
-	
-	run("Concatenate...", "  title=RelativeFreeNADH_colormapped image1=RelativeFreeNADH_colormapped image2=CytoROI");
-	selectWindow("RelativeFreeNADH_colormapped");
-	wait(10);
-	run("Z Project...", "projection=[Sum Slices]");
-	run("8-bit");
-	selectWindow("RelativeFreeNADH_colormapped");
-	close();
-	selectWindow("SUM_RelativeFreeNADH_colormapped");
-	rename("RelativeFreeNADH_colormapped");
-	
-	log_str = "\tCyto: " + d2s(RelativeFreeNADH_cyto,2) + "         " + d2s(RelativeFreeNADH_cyto_color,0);
-	print(log_str);
+    // Write the full-precision compartment measurements directly to the maps.
+    // Compartment masks are the prevalidated disjoint subsets of the cell mask.
+    selectImage("Cyto Mask");
+    roiManager("Select", roi);
+    paintSelectedCompartment(SP_cyto, RelativeFreeNADH_cyto, RelativeFreeNADH_cyto_color);
 
-	
-	// ROI - PSmito - Mitochondria intensity
-	
-	// raw S/P value image
-	imageCalculator("Multiply create 32-bit", "Mito Mask", "MaskCopy");
-	rename("MitoROI");
-	run("Multiply...", "value=SP_mito");
-	
-	wait(10);
-	run("Concatenate...", "  title=SP_raw_values image1=SP_raw_values image2=MitoROI");
-	selectWindow("SP_raw_values");
-	wait(10);
-	run("Z Project...", "projection=[Sum Slices]");
-	selectWindow("SP_raw_values");
-	close();
-	selectWindow("SUM_SP_raw_values");
-	rename("SP_raw_values");
-	
-	// raw RelativeFreeNADH image
-	imageCalculator("Multiply create 32-bit", "Mito Mask", "MaskCopy");  // this gives wrong size image from mask generation macro sometimes
-	rename("MitoROI");
-	run("Multiply...", "value=RelativeFreeNADH_mito");
-	
-	wait(10);
-	run("Concatenate...", "  title=RelativeFreeNADH_raw_values image1=RelativeFreeNADH_raw_values image2=MitoROI");
-	selectWindow("RelativeFreeNADH_raw_values");
-	wait(10);
-	run("Z Project...", "projection=[Sum Slices]");
-	selectWindow("RelativeFreeNADH_raw_values");
-	close();
-	selectWindow("SUM_RelativeFreeNADH_raw_values");
-	rename("RelativeFreeNADH_raw_values");
-	
-	// color-mapped RelativeFreeNADH image
-	imageCalculator("Multiply create", "Mito Mask", "MaskCopy");
-	rename("MitoROI");
-	run("Multiply...", "value=RelativeFreeNADH_mito_color");
-	run("8-bit");
-	
-	wait(10);
-	run("Concatenate...", "  title=RelativeFreeNADH_colormapped image1=RelativeFreeNADH_colormapped image2=MitoROI");
-	selectWindow("RelativeFreeNADH_colormapped");
-	wait(10);
-	run("Z Project...", "projection=[Sum Slices]");
-	run("8-bit");
-	selectWindow("RelativeFreeNADH_colormapped");
-	close();
-	selectWindow("SUM_RelativeFreeNADH_colormapped");
-	rename("RelativeFreeNADH_colormapped");
-	
-	selectWindow("MaskCopy");
-	close(); 
-	
-	log_str = "\tMito: " + d2s(RelativeFreeNADH_mito,2) + "         " + d2s(RelativeFreeNADH_mito_color,0);
-	print(log_str);
-	
-	
-	
+    selectImage("Mito Mask");
+    roiManager("Select", roi);
+    paintSelectedCompartment(SP_mito, RelativeFreeNADH_mito, RelativeFreeNADH_mito_color);
+
 	// Cyto/Mito RATIO MEASUREMENT
 	CMRatio = RelativeFreeNADH_cyto / RelativeFreeNADH_mito;
 
@@ -509,12 +407,15 @@ rename("Cell ID");
 saveAs("Tiff", FPRM_CellID_img_fname);
 
 selectWindow("SP_raw_values");
+resetMinAndMax();
 saveAs("Tiff", FPRM_SP_img_fname);
 
 selectWindow("RelativeFreeNADH_raw_values");
+resetMinAndMax();
 saveAs("Tiff", FPRM_FreeNADH_img_fname);
 
 selectWindow("RelativeFreeNADH_colormapped");
+setMinAndMax(0, 255);
 saveAs("Tiff", FPRM_FreeNADH_Colormapped_img_fname);
 
 
@@ -531,6 +432,7 @@ j = j + "\"SPvit\":" + SPvit + ",\n\"SPfree\":" + SPfree + ",\n";
 j = j + "\"calibration_source\":" + jsonString(calibrationSource) + ",\n";
 j = j + "\"color_limits\":[" + low + "," + high + "],\n\"color_mode\":" + pixel_lim_opt + ",\n";
 j = j + "\"measurement_support\":\"independent_nonzero\",\n\"minimum_P_area\":30,\n";
+j = j + "\"map_writer\":\"direct_numeric_pixels_v1\",\n";
 j = j + "\"area_units\":" + jsonString(areaUnits) + ",\n";
 j = j + "\"excluded_cells\":[" + excluded + "],\n\"roi_count\":" + n_roi + ",\n";
 j = j + "\"run_suffix\":" + jsonString(suffix) + ",\n\"imagej_version\":" + jsonString(getVersion()) + "\n}";
@@ -635,5 +537,50 @@ function checkSpatialCalibration(title, expectedUnit, expectedWidth, expectedHei
 
     if (abs(h-expectedHeight) > 1e-9*maxOf(abs(h), abs(expectedHeight))) {
         exit("Pixel height mismatch: " + title);
+    }
+}
+
+// Paint the selected ROI intersected with the active compartment mask.
+// Numeric setPixel calls work without macro-option variable substitution.
+// Keep the original sum-of-ROI contributions convention for overlapping ROIs.
+function paintSelectedCompartment(spValue, freeValue, grayValue) {
+    if (selectionType()==-1) {
+        exit("Map generation requires a cell ROI selection.");
+    }
+    getSelectionBounds(bx, by, bw, bh);
+    mapWidth = getWidth();
+    mapHeight = getHeight();
+    x0 = maxOf(0, bx);
+    y0 = maxOf(0, by);
+    x1 = minOf(mapWidth, bx+bw);
+    y1 = minOf(mapHeight, by+bh);
+    positions = newArray(maxOf(0, x1-x0)*maxOf(0, y1-y0));
+    nPositions = 0;
+    for (yy=y0; yy<y1; yy++) {
+        for (xx=x0; xx<x1; xx++) {
+            if (selectionContains(xx, yy) && getPixel(xx, yy)>0) {
+                positions[nPositions] = yy*mapWidth+xx;
+                nPositions++;
+            }
+        }
+    }
+    run("Select None");
+    selectImage("SP_raw_values");
+    for (ii=0; ii<nPositions; ii++) {
+        yy = floor(positions[ii]/mapWidth);
+        xx = positions[ii]-yy*mapWidth;
+        setPixel(xx, yy, getPixel(xx, yy)+spValue);
+    }
+    selectImage("RelativeFreeNADH_raw_values");
+    for (ii=0; ii<nPositions; ii++) {
+        yy = floor(positions[ii]/mapWidth);
+        xx = positions[ii]-yy*mapWidth;
+        setPixel(xx, yy, getPixel(xx, yy)+freeValue);
+    }
+    selectImage("RelativeFreeNADH_colormapped");
+    for (ii=0; ii<nPositions; ii++) {
+        yy = floor(positions[ii]/mapWidth);
+        xx = positions[ii]-yy*mapWidth;
+        setPixel(xx, yy, minOf(255, maxOf(0, getPixel(xx, yy)+grayValue)));
     }
 }

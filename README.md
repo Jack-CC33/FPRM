@@ -1,43 +1,14 @@
-# FPRM repository update: 3D reconstruction and simplified napari review
+# Step 4 quantitative TIFF map correction
 
-This update supersedes the earlier tracking reviewer implementation. It introduces a two-stage workflow: reconstruct 3D cells within each timepoint, then link those reconstructed cells across time. Multiple local Cellpose labels may belong to one biological cell. Under-segmentation correction is intentionally not included; users are expected to train/validate Cellpose for their sample.
+Replace the two macros in `Analysis/`. Keep the working single-image macro and `run_headless_analysis.py` unchanged. The patch is based on the previously uploaded batch macro and the previously distributed headless macro; preserve any later local edits you made independently.
 
-## New/updated files
+The earlier headless version passed literal names such as `value=SP_cyto` inside ImageJ command-option strings. The supplied faulty outputs contain 1.25 for every nonzero floating-point pixel and 1 for every nonzero colormapped pixel, consistent with default rather than computed multiplication operands. Both updated macros avoid this by assigning numeric values via `setPixel`, at coordinates within the current ROI and the compartment mask. Negative free-NADH values are retained in the raw float map; the existing ColorMap function still clamps display values to 0–255. The original sum-of-contributions behavior is preserved if ROI polygons overlap. Compartment masks must be mutually exclusive and subsets of the cell mask, as guaranteed by Step 3. Output maps inherit P's spatial calibration. The metadata field `map_writer` identifies the corrected implementation.
 
-### Segmentation
+## Validate before processing an entire dataset
 
-- `prepare_tracking_projections.py` — maximum-intensity Z projection of I images, one per timepoint.
-- `segment_tracking_projections.py` — run Cellpose on those projections in the dedicated Cellpose environment.
-- `experiment_cell_tracking.py` — automatic Z/T suggestions and territory-seeded 3D reconstruction IDs.
-- `review_experiment_cell_ids.py` — simplified napari interface for grouping local labels into 3D cells, then linking 3D cells across time.
-- `metadata_distribution_and_cleanup.py` — embeds accepted reconstruction and identity metadata in TIFF tag 65000 and comprehensive JSON.
+1. Open and run `Tests/test_quantitative_map_writing.ijm` in Fiji in a fresh session. This uses the exact production map-writing function and checks both float values (including negative values), 8-bit values, background and TIFF save/reopen. Expected log marker: `FPRM_MAP_TEST_PASSED`. The test leaves its tiny TIFF files in a uniquely named temporary folder.
+2. Run either corrected batch macro on a small test directory with complete Step 4 inputs. The normal version uses the existing dialogs; the headless version uses the existing Python launcher.
+3. Compare raw TIFF pixel values with the Mito_SP/Cyto_SP, Mito_RelativeFreeNADH/Cyto_RelativeFreeNADH and Mito_ColorValue/Cyto_ColorValue columns of Single_Cell_Results from the same run. Float values should agree within the table's three-decimal rounding; integer values should match exactly for nonoverlapping ROIs. Background remains zero. No original result files are overwritten because run suffixing is unchanged.
+4. Repeat metadata distribution if corrected Step 4 images need metadata-bearing copies. The private A–S analysis reads original P/S and masks, rather than these visualization maps, so this map defect does not by itself invalidate those calculations.
 
-### Environment
-
-`CondaEnvironment/tracking-review.yaml` pins PyQt6 and `QT_API=pyqt6` to avoid the PyQt5/Qt 5 conflict previously encountered under WSL2.
-
-### Tests
-
-`Tests/test_reconstruction_tracking.py` tests projection generation, territory seeding, multiple local labels per experiment cell, metadata publication, and private sampling aggregation.
-
-Run:
-
-```bash
-python -m unittest discover -s Tests -p 'test_reconstruction_tracking.py' -v
-```
-
-## Workflow
-
-1. `prepare_tracking_projections.py` in the image-processing environment.
-2. `segment_tracking_projections.py` in the Cellpose environment (optional custom model via `--model`).
-3. `experiment_cell_tracking.py` in the tracking-review environment, with known `--nt` and `--nz`.
-4. `review_experiment_cell_ids.py` in napari; Stage 1 groups 2D labels into 3D cells, Stage 2 links reconstructed cells across T.
-5. `metadata_distribution_and_cleanup.py` publishes accepted identity metadata.
-
-See `EXPERIMENT_CELL_TRACKING.md` for detailed instructions and schema.
-
-## Compatibility
-
-The accepted manifest is schema 2.0. `cells` remains a mapping from positive local Cellpose labels to persistent experiment IDs, but duplicate values are now allowed. `reconstruction_ids` separately records timepoint-specific 3D object membership. Existing TIFF masks and image pixels are not modified.
-
-The private `2026_November_FPRM_SNR_sampling_analysis.py` was updated separately to union all local labels assigned to the same experiment ID before calculating measurements. It is not part of the shared repository.
+The supplied TIFFs were inspected in Python. The updated macros and test macro have not been executed in Fiji here. The supplied example metadata sidecars refer to different Z planes than the supplied TIFFs, so the comparisons use the matching per-plane results tables rather than those sidecars.

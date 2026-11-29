@@ -68,7 +68,10 @@ def distribute(folder,manifest=None,without_tracking=False):
                 territory_key=f'{f["dataset"]}_t{f["t"]}{roi_suffix}'
                 base['tracking_projection']=read(f'FPRM_TrackingProjectionMetadata_{territory_key}.json')
                 base['tracking_territory_segmentation']=read(f'FPRM_TrackingTerritoriesMetadata_{territory_key}.json')
-                object_ids=sorted(set(f.get('reconstruction_ids', {}).values()))
+                object_ids=sorted({
+                    v for v in f.get('reconstruction_ids', {}).values()
+                    if v is not None
+                })
                 base['experiment_cell_identity']=dict(
                     manifest=mp.name, manifest_sha256=digest,
                     reviewer=md.get('reviewer'), reviewed_at=md.get('reviewed_at'),
