@@ -1,0 +1,16 @@
+name: fprm-tracking-review
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - napari
+  - pyqt6>=6.7.0
+  - numpy
+  - scipy
+  - scikit-image
+  - tifffile
+  - imagecodecs
+  - matplotlib
+variables:
+  QT_API: pyqt6

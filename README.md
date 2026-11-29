@@ -1,83 +1,43 @@
-# FPRM
-Analysis and utility resources for NAD(P)H fluorescence polarization ratiometric microscopy (FPRM)
+# FPRM repository update: 3D reconstruction and simplified napari review
 
+This update supersedes the earlier tracking reviewer implementation. It introduces a two-stage workflow: reconstruct 3D cells within each timepoint, then link those reconstructed cells across time. Multiple local Cellpose labels may belong to one biological cell. Under-segmentation correction is intentionally not included; users are expected to train/validate Cellpose for their sample.
 
+## New/updated files
 
+### Segmentation
 
+- `prepare_tracking_projections.py` — maximum-intensity Z projection of I images, one per timepoint.
+- `segment_tracking_projections.py` — run Cellpose on those projections in the dedicated Cellpose environment.
+- `experiment_cell_tracking.py` — automatic Z/T suggestions and territory-seeded 3D reconstruction IDs.
+- `review_experiment_cell_ids.py` — simplified napari interface for grouping local labels into 3D cells, then linking 3D cells across time.
+- `metadata_distribution_and_cleanup.py` — embeds accepted reconstruction and identity metadata in TIFF tag 65000 and comprehensive JSON.
 
-## License and intended use
+### Environment
 
-This software is provided to support scientific research, education, and the free exchange of knowledge within the academic community.
+`CondaEnvironment/tracking-review.yaml` pins PyQt6 and `QT_API=pyqt6` to avoid the PyQt5/Qt 5 conflict previously encountered under WSL2.
 
-The software is made available under the **PolyForm Noncommercial License 1.0.0**. Researchers, educators, students, and other noncommercial users are encouraged to use, modify, adapt, and redistribute the code in accordance with the terms of this license.
+### Tests
 
-Commercial use, including incorporation into commercial products or services, requires separate written permission from the copyright holder.
+`Tests/test_reconstruction_tracking.py` tests projection generation, territory seeding, multiple local labels per experiment cell, metadata publication, and private sampling aggregation.
 
-## Citation and acknowledgment
+Run:
 
-If you find this software useful in your research, teaching, or other academic activities, citation or acknowledgment of this repository is appreciated but is not a condition of use under the software license.
-
-Users are encouraged to share improvements, extensions, and adaptations with the broader scientific community, although doing so is not required.
-
-## AI-assisted development
-
-Portions of this repository were developed with assistance from large language models (LLMs), including OpenAI's ChatGPT 6.2. These tools were used as collaborative aids in code development and documentation.
-
-The human developers retain responsibility for the scientific concepts, implementation decisions, validation, and interpretation of results. The use of AI-assisted development tools does not imply endorsement by their respective developers or organizations.
-
-## Disclaimer
-
-This software is provided as is, without warranty. Users are responsible for independently verifying its suitability, accuracy, and reliability for their intended scientific or educational applications.
+```bash
+python -m unittest discover -s Tests -p 'test_reconstruction_tracking.py' -v
+```
 
 ## Workflow
 
-This method is intended for cells and tissue in which a user has already validated that ~ 440 nm autofluorescence signal highly correlates with a mitochondrial stain. See discussion of Fig 4 in https://doi.org/10.1126/sciadv.aed6844 for details. Analytical bias and mis-interpreted results are possible for non-validated samples.
+1. `prepare_tracking_projections.py` in the image-processing environment.
+2. `segment_tracking_projections.py` in the Cellpose environment (optional custom model via `--model`).
+3. `experiment_cell_tracking.py` in the tracking-review environment, with known `--nt` and `--nz`.
+4. `review_experiment_cell_ids.py` in napari; Stage 1 groups 2D labels into 3D cells, Stage 2 links reconstructed cells across T.
+5. `metadata_distribution_and_cleanup.py` publishes accepted identity metadata.
 
-Prepare aligned single-channel 2D I_, P_, S_ TIFFs with identical arbitrary basenames and .tif extensions. On the dedicated Cellpose computer activate your existing CP-SAM environment and run `python Segmentation/segment_cells.py`. Transfer the instance labels, ROI ZIP and JSON to the original image directory on the analysis computer. Instance labels are integers; binary masks are 0/255.
+See `EXPERIMENT_CELL_TRACKING.md` for detailed instructions and schema.
 
-On Ubuntu create the environment with `conda env create -f CondaEnvironment/mito-segmentation.yaml`, activate `mito-segmentation`, and install Ilastik separately. Copy `ilastik_path.example.txt` to `ilastik_path.txt` and enter the actual launcher path. Run `python Segmentation/segment_mitochondria.py` and select the trained model and I image. Then run `python Segmentation/generate_compartment_masks.py` and select the same I image. No Cellpose installation is needed here. The review TIFF uses identical display scaling in both panels, yellow boundaries and cyan alpha 0.4. Metadata includes hashes; missing upstream metadata is recorded as null. Do not use training annotation TIFFs as predictions.
+## Compatibility
 
-Open the Step 4 macro in Fiji and select Step 1 metadata.json to load calibration standards, or uncheck the option to enter them manually. Independent channel intensity support and the existing 16-bit conversion are retained pending further testing. CMRatio is relative free NADH cyto/mito; undefined ratios exclude the cell. Run `Tests/test_intensity_preservation.ijm` in Fiji with Bio-Formats and a representative two-channel CZI to compare conversion modes. The test changes the conversion preference to scaling disabled at completion. Run `Preparation/ImagePreparation.ijm` in Fiji with Bio-Formats to prepare CZI files and create experiment-level `metadata.json`.
+The accepted manifest is schema 2.0. `cells` remains a mapping from positive local Cellpose labels to persistent experiment IDs, but duplicate values are now allowed. `reconstruction_ids` separately records timepoint-specific 3D object membership. Existing TIFF masks and image pixels are not modified.
 
-This update is a merge overlay, not a complete repository: retain your existing license, general environment files, model and conversion utility. Remove the superseded notebook and mask-generation macro if present. No CLI parser is included.
-
-### Optional experiment metadata
-
-Each interactive Python segmentation script offers Step 1 `metadata.json` before image selection. Decline to use the original manual workflow. When selected, its current parent directory (not the recorded absolute path) initializes the I-image dialog. Select an I image in that directory. Copy metadata.json alongside the images when moving between Windows and Ubuntu. Programmatic callers may pass `metadata_path=...`; no automatic metadata discovery occurs. The segmentation records include the metadata filename and SHA-256 hash (null if omitted). Step 4 records the actual calibration values and their source. The ImageJ reader is limited to the numeric fields in the generated Step 1 schema, not arbitrary JSON.
-
-Run `python -m unittest discover -s Tests -v` to test the Python metadata and mask logic.
-
-### Batch segmentation and final metadata
-
-Run `python Segmentation/batch_segment_cells.py` in the Cellpose environment, then `python Segmentation/batch_segment_mitochondria.py` in the mitochondrial environment. Select the experiment directory and model as prompted. Step 4 can be run interactively or with `Analysis/FPRM_BatchSingleCellCalculations.ijm`. Close existing image windows first. Batch loads calibration once, skips missing prerequisites, and stops on other macro errors. After analysis, run `python Segmentation/metadata_distribution_and_cleanup.py` in the mitochondrial environment to generate comprehensive JSON and metadata-bearing TIFF copies. Retain originals until TIFF calibration and display preservation have been validated.
-
-### Single-cell results
-
-`FPRM_Step4_Single_Cell_Results_basename.txt` is tab-delimited with the following 23 columns in order. `Cell_Index` is the existing zero-based ROI index; excluded cells can leave gaps.
-
-1. `Cell_Index`
-2. `Cell_Area`
-3. `Cell_Centroid_X`
-4. `Cell_Centroid_Y`
-5. `Cell_Intensity`
-6. `Cell_SP`
-7. `Cell_RelativeFreeNADH`
-8. `CytoMito_RelativeFreeNADH_Ratio`
-9. `Mito_Area`
-10. `Mito_Intensity`
-11. `Mito_SP`
-12. `Mito_RelativeFreeNADH`
-13. `Cyto_Area`
-14. `Cyto_Intensity`
-15. `Cyto_SP`
-16. `Cyto_RelativeFreeNADH`
-17. `Mito_AreaFraction`
-18. `Cell_ValidP_Area`
-19. `Mito_ValidP_Area`
-20. `Cyto_ValidP_Area`
-21. `Mito_ColorValue`
-22. `Cyto_ColorValue`
-
-23. `Area_Units`
-
-Areas use ImageJ spatial calibration: `px` for pixel counts, `um2` for square micrometers, or the spatial unit followed by `2`. P, S and masks must have matching spatial calibration; analysis stops on mismatch. The centroid is measured over P-positive cell pixels. Mito_AreaFraction is dimensionless. The minimum P area remains 30 in the current area units. Geometric areas retain fractional precision. Excluded cells and reasons are recorded in Step 4 AnalysisMetadata JSON. See [TIFF metadata guide](TIFF_METADATA.md).
+The private `2026_November_FPRM_SNR_sampling_analysis.py` was updated separately to union all local labels assigned to the same experiment ID before calculating measurements. It is not part of the shared repository.
