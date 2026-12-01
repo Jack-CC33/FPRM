@@ -1,33 +1,40 @@
-# Training an ilastik mitochondrial classifier
+# Manual segmentation annotation for model training
 
-*FPRM workflow | From manually annotated TIFF masks to a validated `.ilp` project*
+*FPRM workflow | From raw TIFF images to shareable binary masks with `roi_annotator.py`*
 
-## 1. Prepare representative image–mask pairs
+## 1. Set up and launch
 
-Train a separate classifier for each sample type and imaging condition where needed. Collect representative single-channel 2D fluorescence images with manually annotated binary masks of identical dimensions (1 = mitochondria; 0 = other pixels). Use the names `I_example.tif` and `I_example_mask.tif`. Keep several independent fields of view aside for validation; do not split adjacent time points or Z-planes of the same field between training and validation.
+Install once with `conda env create -f environment.yml`, then `conda activate roi-annotator`. Keep `roi_annotator.py`, `roi_art.py` and the `icons` folder together, and start the tool with `python roi_annotator.py` (`--theme classic` gives a dark look). A PNG named `icons/my_icon_<your_name>.png` becomes your personal picture in the window.
 
-## 2. Generate sparse training labels
+## 2. Choose the images and identify yourself
 
-Set `FOLDER` to the training directory in `convert_labels_boundary.py`, leave `SPARSE = True`, and run the script in the configured Python environment. The `ilastik_labels` subfolder will contain `Labels_example.tif` files (0 = unlabeled, 1 = mitochondria, 2 = nonmitochondria). Import these, not the original binary masks.
+Annotate one image folder per run, keeping training and validation fields in separate folders. Select the folder, then type your name as first initial, underscore, last name (`d_jones`). Choose **Pick files…** for a file browser, or **Use a naming rule…** (default `*.tif`; `I_*.tif` selects names starting with `I_`; `*` is any characters, `?` any single character). Images must be single-channel 2D planes; z-stacks and multichannel files are skipped.
 
-The default samples 2% of eligible pixels per class (maximum 10,000). Mitochondrial labels are random; negative labels favor bright pixels and pixels near the mitochondrial interface, excluding the closest pixel where possible. Both biases are adjustable in the script.
+## 3. Trace the structures
 
-![Binary ground truth and sparse training labels. Mitochondrial labels are uniform; nonmitochondrial labels favor the interface. Distance bands (px): up to 10, 10–30, and beyond 30, with target counts 10:3:1. Intensity bias is also applied.](Guide02_sampling_schematic.png)
+In **Draw outline** mode (`D`), hold the left mouse button and trace around each mitochondrion; overlapping outlines merge and holes are filled. Where two mitochondria touch, first choose **Draw boundary** (`B`) and drag along the contact line from edge to edge. It is saved as a 1-pixel gap of 0s that no 8-connected path can cross; outlines drawn later stop at the gap, and existing outlines are cut by it. Zoom with the scroll wheel, move with **Pan / zoom** (`Z`), and use the contrast sliders (top left; display only) for dim mitochondria. Fix mistakes with **Remove 1 outline** (`R`), **Remove 1 boundary** (`X`) and **Undo last remove** (`U`).
 
-*Illustration using synthetic data. Negative intensity bands (brightest 10%, middle 40%, dimmest 50%) target 10:3:1 label counts; intensity quotas take priority when bands are undersupplied.*
+![Traced outlines and boundary on a synthetic image, the saved binary mask, and a pixel-level zoom of the gap. Outlines are magenta, the boundary is cyan; the mask is 1 inside structures and 0 elsewhere, including the gap.](Guide02_annotation_schematic.png)
 
-## 3. Create and train the ilastik project
+*Illustration using synthetic data. Two touching mitochondria are separated by one boundary and traced as two outlines. In the zoom, cyan squares mark the gap; an extra corner pixel at the diagonal step keeps it 4-connected.*
 
-Open ilastik and create a **Pixel Classification** project (`.ilp`). Under **Input Data**, add the original training images individually as Raw Data; verify the 2D axes. In **Feature Selection**, start with Gaussian intensity, Laplacian of Gaussian and Difference of Gaussians across several scales (e.g., 0.7–5 px; adjust to resolution).
+## 4. Save with Wow!
 
-Under **Training**, name the two classes in order: **1 Mitochondria; 2 Nonmitochondria**. Right-click Labels and choose **Import Labels**. Match each sparse label TIFF to its raw image, retaining the 1→1 and 2→2 mapping. Enable **Live Update**; inspect the Segmentation overlay and correct missed mitochondria or bright false positives with additional labels. Save the project after training.
+Press **Wow!** (`W`) to write the mask and open the next image. There is no skip: an image without mitochondria gets an all-zero mask, a valid negative example. Closing the window early discards the image on screen; reopening the same images under your name reloads your work for editing. At the end you may add a session comment.
 
-## 4. Validate and release the model
+## 5. Collect and share the masks
 
-Close the saved project. Run `segment_mitochondria.py` on independent validation images, selecting the `.ilp` and raw TIFF when prompted (configure the local `ilastik_path.txt` first). Compare each `MitoMask_*.tif` (0/1) with its untouched manual mask using an overlay and, where useful, foreground IoU = intersection / union. Apply the same Cellpose constraint to predictions if part of the intended workflow.
+Results are stored inside the image folder:
 
-Inspect dim mitochondria, nuclei, out-of-focus fluorescence and cell boundaries. If corrections are needed, refine training and repeat on fresh held-out fields for final validation. Accept based on user-reviewed segmentation quality, not a fixed IoU target. Save a versioned, sample-specific `.ilp` and record the validation results.
+```text
+<image folder>/ground_truth/d_jones/
+    I_example_mask.tif     8-bit mask: 1 = mitochondria, 0 = other pixels
+    I_example_rois.json    outlines and boundaries, for later editing
+    session_info.txt       annotator, date, images, comment
+```
+
+Each mask has its image's dimensions and pixel size and the pair name used by the next step (`I_example.tif` with `I_example_mask.tif`). Copy the `_mask.tif` files next to their images in the training or validation directory, and keep the `.json` files with the originals. Share the whole `ground_truth/<name>/` folder with collaborators. Several people can annotate the same images in separate folders: train on one reviewed set per image and use the others to compare annotators (e.g., Dice). Masks look black in most viewers; use a 0–1 display range (Fiji: Image > Adjust > Brightness/Contrast).
 
 ---
 
-Reference: [ilastik Pixel Classification documentation](https://www.ilastik.org/documentation/pixelclassification/pixelclassification) | Scripts: `convert_labels_boundary.py`; `segment_mitochondria.py`
+Reference: `README.md` in the tool folder | Tool: `roi_annotator.py` | Next: `Guide03_Preparation_convert_manual_masks_for_ilastik_model_training.md`
