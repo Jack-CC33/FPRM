@@ -4,7 +4,7 @@
 
 ## 1. Set up and launch
 
-Install once with `conda env create -f environment.yml`, then `conda activate roi-annotator`. Keep `roi_annotator.py`, `roi_art.py` and the `icons` folder together, and start the tool with `python roi_annotator.py` (`--theme classic` gives a dark look). A PNG named `icons/my_icon_<your_name>.png` becomes your personal picture in the window.
+Install once with `conda env create -f environment.yml`, then `conda activate roi-annotator`. Keep `roi_annotator.py`, `roi_art.py` and the `icons` folder together, and start the tool with `python roi_annotator.py` (`--theme classic` gives a dark look).
 
 ## 2. Choose the images and identify yourself
 
